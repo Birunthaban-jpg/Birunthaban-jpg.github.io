@@ -90,6 +90,16 @@
   }
   .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
   .btn.small { width: auto; margin: 0; padding: 7px 12px; font-size: 13px; border-radius: 9px; }
+  .btn.danger { color: var(--red); border-color: var(--line); }
+  .chip.sm { font-size: 13px; padding: 6px 11px; }
+  .quick { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+  .linkbtn { background: none; border: 0; color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; padding: 10px 0 0; cursor: pointer; }
+  .qlist { list-style: none; margin: 0; padding: 0; }
+  .qlist li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .qlist li:first-child { border-top: 0; }
+  .qlist small { color: var(--muted); }
+  .qlist button { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; flex: none; }
+  li.deleting { opacity: .5; }
   .hint { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
   .msg { font-size: 14px; padding: 10px 12px; border-radius: 10px; margin-top: 12px; display: none; }
   .msg.show { display: block; }
@@ -133,7 +143,7 @@
 <main>
   <section class="card hidden" id="updateCard">
     <h2>Update your Google script</h2>
-    <p class="hint" style="margin-top:0">A newer Code.gs is available (it shortens work rows that overlap your lunch). Paste it into Apps Script, then Deploy → Manage deployments → ✏️ → Version: New version → Deploy. Your URL stays the same.</p>
+    <p class="hint" style="margin-top:0">A newer Code.gs is available (edit and delete rows, and lunch trimming). Paste it into Apps Script, then Deploy → Manage deployments → ✏️ → Version: New version → Deploy. Your URL stays the same.</p>
   </section>
 
   <section class="card hidden" id="setupCard">
@@ -157,6 +167,7 @@
 
     <div id="workFields">
       <label class="f" for="detail">What did you do?</label>
+      <div class="quick" id="quickRow" aria-label="Quick fill"></div>
       <textarea id="detail" placeholder="e.g. tested the RFID reader for the attendance system with Arduino"></textarea>
 
       <div class="row2">
@@ -164,6 +175,7 @@
         <div><label class="f" for="project">Project</label><input id="project" list="projectList" placeholder="e.g. Innovation Event" autocomplete="off"></div>
       </div>
       <datalist id="projectList"></datalist>
+      <button type="button" class="linkbtn" id="saveQuick">☆ Save as quick task</button>
 
       <label class="f">Status</label>
       <div class="seg" id="status" role="group" aria-label="Status">
@@ -220,11 +232,41 @@
     <input id="sUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
     <label class="f" for="sPin">PIN</label>
     <input id="sPin" type="password" autocomplete="off" placeholder="Same PIN as in Code.gs">
+    <label class="f">Quick tasks</label>
+    <ul class="qlist" id="qList"></ul>
+    <p class="hint">Add more with "☆ Save as quick task" under the task name.</p>
     <div class="msg" id="setMsg" role="status"></div>
     <div class="row2">
       <button class="btn ghost" value="cancel" type="submit">Close</button>
       <button class="btn" id="saveSettings" type="button">Save and test</button>
     </div>
+  </form>
+</dialog>
+
+<dialog id="editDlg">
+  <form method="dialog" class="card">
+    <h2>Edit row <small id="editWhere"></small></h2>
+    <label class="f" for="eTime">Time</label>
+    <input id="eTime" autocomplete="off" placeholder="9:00 AM - 11:00 AM">
+    <label class="f" for="eTask">Task</label>
+    <input id="eTask" autocomplete="off">
+    <label class="f" for="eDetail">What you did</label>
+    <textarea id="eDetail"></textarea>
+    <div class="row2">
+      <div><label class="f" for="eProject">Project</label><input id="eProject" list="projectList" autocomplete="off"></div>
+      <div><label class="f" for="eStatus">Status</label>
+        <select id="eStatus"><option value="">(none)</option><option>Completed</option><option>In Progress</option><option>Have Issue</option></select></div>
+    </div>
+    <div class="row2">
+      <div><label class="f" for="eDeadline">Deadline</label><input type="date" id="eDeadline"></div>
+      <div><label class="f" for="eComment">Issue / comment</label><input id="eComment" autocomplete="off"></div>
+    </div>
+    <div class="msg" id="editMsg" role="status"></div>
+    <div class="row2">
+      <button class="btn ghost" value="cancel" type="submit">Cancel</button>
+      <button class="btn" id="editSave" type="button">Save changes</button>
+    </div>
+    <button class="btn ghost danger" id="editDelete" type="button">Delete this row</button>
   </form>
 </dialog>
 
@@ -243,6 +285,14 @@
   let sheetRows = store.get('bb_sheet_rows', []);// recent rows read from the sheet
   let projects = store.get('bb_projects', []);
   let syncing = false, lastError = '';
+  const DEFAULT_QUICK = [
+    { task: 'Ordering IoT parts', project: 'Procurement', detail: 'Ordered IoT components for ' },
+    { task: 'Wiring and soldering', project: '', detail: 'Did wiring and soldering for ' },
+    { task: 'Helping with a class project', project: '', detail: 'Helped a co-worker prepare ' }
+  ];
+  let quick = store.get('bb_quick', DEFAULT_QUICK);
+  let editing = null;
+  const cleanTime = (t) => String(t || '').replace(/^'/, '').trim();
   let slotKey = null, status = 'Completed', slotTouched = false;
 
   const $ = (s) => document.querySelector(s);
@@ -411,7 +461,8 @@
     }
     $('#saveBtn').textContent = lunch ? 'Save lunch break' : 'Save entry';
     $('#aiRow').classList.toggle('hidden', !settings.ai);
-    $('#updateCard').classList.toggle('hidden', !settings.url || !settings.version || settings.version >= 2);
+    $('#updateCard').classList.toggle('hidden', !settings.url || !settings.version || settings.version >= 3);
+    renderQuick();
     document.querySelectorAll('#status button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === status)));
     const dl = $('#projectList');
     dl.textContent = '';
@@ -473,17 +524,19 @@
       else if (e.state === 'sent') { sync.textContent = 'In sheet, row ' + e.row; }
       else if (e.state === 'error') { sync.className = 'badge err'; sync.textContent = 'Not saved: ' + (e.error || 'error'); }
       else { sync.className = 'badge wait'; sync.textContent = navigator.onLine ? 'Sending…' : 'Waiting for internet'; }
-      if (e.pending) { sync.className = 'badge wait'; sync.textContent = 'Status change waiting'; }
+      if (e.pending) { sync.className = 'badge wait'; sync.textContent = 'Change waiting'; }
+      if (e.deleting) { sync.className = 'badge wait'; sync.textContent = 'Deleting…'; li.className = 'deleting'; }
       badges.appendChild(sync);
+      if (e.editError) { const x = document.createElement('span'); x.className = 'badge err'; x.textContent = 'Change not saved: ' + e.editError; badges.appendChild(x); }
 
-      if (e.status === 'In Progress' || e.status === 'Have Issue') {
+      if (!e.deleting && (e.status === 'In Progress' || e.status === 'Have Issue')) {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost small'; b.textContent = 'Mark completed';
         b.addEventListener('click', () => markCompleted(it));
         badges.appendChild(b);
       }
-      if (it.src === 'local' && (e.state === 'waiting' || e.state === 'error')) {
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost small'; b.textContent = 'Remove';
-        b.addEventListener('click', () => removeLocal(e.id));
+      if (!e.deleting) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost small'; b.textContent = 'Edit';
+        b.addEventListener('click', () => openEdit(it));
         badges.appendChild(b);
       }
       li.appendChild(badges);
@@ -573,13 +626,6 @@
       status: e.status, deadline: e.deadline, comment: e.comment, polish: !!e.polish };
   }
 
-  function removeLocal(id) {
-    if (!window.confirm('Remove this entry? It has not reached the sheet.')) return;
-    entries = entries.filter((e) => e.id !== id);
-    outbox = outbox.filter((o) => o.id !== id);
-    persist(); render();
-  }
-
   function markCompleted(it) {
     const e = it.e;
     if (it.src === 'local' && e.state !== 'sent') {
@@ -590,12 +636,145 @@
       persist(); render(); sync();
       return;
     }
-    const op = { op: 'update', id: uid(), row: e.row || 0, entry: { date: e.date, time: String(e.time).replace(/^'/, ''), task: e.task, status: 'Completed' } };
+    const op = { op: 'update', id: uid(), row: e.row || 0, ref: refOf(it), entry: { date: e.date, time: cleanTime(e.time), task: e.task, status: 'Completed' } };
     if (it.src === 'local') op.targetId = e.id;
     e.status = 'Completed'; e.pending = true;
     if (it.src === 'sheet') store.set('bb_sheet_rows', sheetRows);
     outbox.push(op);
     persist(); render(); sync();
+  }
+
+  // ---------- edit and delete ----------
+  function refOf(it) {
+    if (it.src === 'local') return { kind: 'local', id: it.e.id };
+    it.e._k = it.e._k || uid();
+    return { kind: 'sheet', k: it.e._k };
+  }
+  function findRef(ref) {
+    if (!ref) return null;
+    return ref.kind === 'local' ? entries.find((x) => x.id === ref.id) : sheetRows.find((x) => x._k === ref.k);
+  }
+  const notInSheetYet = (it) => it.src === 'local' && it.e.state !== 'sent';
+
+  function openEdit(it) {
+    const e = it.e;
+    editing = it;
+    $('#editWhere').textContent = prettyDate(e.date) + (e.row && !notInSheetYet(it) ? ' · row ' + e.row : ' · not in sheet yet');
+    $('#eTime').value = cleanTime(e.time);
+    $('#eTask').value = e.task || '';
+    $('#eDetail').value = e.detail || '';
+    $('#eProject').value = e.project || '';
+    $('#eStatus').value = e.status || '';
+    $('#eDeadline').value = e.deadline || '';
+    $('#eComment').value = e.comment || '';
+    $('#editDelete').textContent = notInSheetYet(it) ? 'Remove this entry' : 'Delete this row';
+    showMsg('#editMsg', '');
+    $('#editDlg').showModal();
+  }
+
+  function needsNewScript() {
+    if ((settings.version || 1) >= 3) return false;
+    showMsg('#editMsg', 'To change rows already in the sheet, update your Google script first (see the card at the top of the app).', 'err');
+    return true;
+  }
+
+  function saveEdit() {
+    const it = editing; if (!it) return;
+    const e = it.e;
+    const v = {
+      time: $('#eTime').value.trim(), task: $('#eTask').value.trim(), detail: $('#eDetail').value.trim(),
+      project: $('#eProject').value.trim(), status: $('#eStatus').value, deadline: $('#eDeadline').value || '', comment: $('#eComment').value.trim()
+    };
+    if (!parseRanges(v.time).length) return showMsg('#editMsg', 'Write the time like 9:00 AM - 11:00 AM.', 'err');
+    if (!v.task && !v.detail) return showMsg('#editMsg', 'Keep a task name or what you did.', 'err');
+    if (notInSheetYet(it)) {
+      Object.assign(e, v); e.state = 'waiting'; delete e.error;
+      const op = outbox.find((o) => o.id === e.id);
+      if (op) op.entry = payload(e); else outbox.push({ op: 'add', id: e.id, entry: payload(e) });
+      persist(); $('#editDlg').close(); render(); sync();
+      return;
+    }
+    if (needsNewScript()) return;
+    const fields = {};
+    Object.keys(v).forEach((k) => { const before = k === 'time' ? cleanTime(e.time) : (e[k] || ''); if (v[k] !== before) fields[k] = v[k]; });
+    if (!Object.keys(fields).length) { $('#editDlg').close(); return; }
+    const op = { op: 'edit', id: uid(), row: e.row || 0, ref: refOf(it), match: { date: e.date, time: cleanTime(e.time), task: e.task }, fields: fields };
+    Object.assign(e, v); e.pending = true; delete e.editError;
+    outbox.push(op);
+    persist(); store.set('bb_sheet_rows', sheetRows);
+    $('#editDlg').close(); render(); sync();
+  }
+
+  function deleteFromEdit() {
+    const it = editing; if (!it) return;
+    const e = it.e;
+    if (notInSheetYet(it)) {
+      if (!window.confirm('Remove this entry? It has not reached the sheet.')) return;
+      entries = entries.filter((x) => x.id !== e.id);
+      outbox = outbox.filter((o) => o.id !== e.id);
+      persist(); $('#editDlg').close(); render();
+      return;
+    }
+    if (needsNewScript()) return;
+    if (!window.confirm('Delete this row from the sheet? Task numbers after it move down by one.')) return;
+    outbox.push({ op: 'delete', id: uid(), row: e.row || 0, ref: refOf(it), match: { date: e.date, time: cleanTime(e.time), task: e.task } });
+    e.deleting = true; delete e.editError;
+    persist(); store.set('bb_sheet_rows', sheetRows);
+    $('#editDlg').close(); render(); sync();
+  }
+
+  // ---------- quick tasks ----------
+  function lastWork() {
+    const all = entries.filter((x) => !x.lunch && !x.deleting).map((x) => ({ date: x.date, start: startOf(x.time), task: x.task, detail: x.detail, project: x.project }))
+      .concat(sheetRows.filter((x) => !/^lunch/i.test(x.task || '') && !x.deleting).map((x) => ({ date: x.date, start: startOf(x.time), task: x.task, detail: x.detail, project: x.project })));
+    all.sort((a, b) => (a.date === b.date ? a.start - b.start : (a.date < b.date ? -1 : 1)));
+    return all[all.length - 1] || null;
+  }
+
+  function renderQuick() {
+    const box = $('#quickRow');
+    box.textContent = '';
+    const items = [];
+    const last = lastWork();
+    if (last && (last.task || last.detail)) items.push({ label: '↺ Same as last', fill: last, replace: true });
+    quick.forEach((q) => items.push({ label: q.task, fill: q }));
+    items.forEach((i) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip sm'; b.textContent = i.label;
+      b.addEventListener('click', () => applyQuick(i.fill, i.replace));
+      box.appendChild(b);
+    });
+    const ul = $('#qList');
+    ul.textContent = '';
+    if (!quick.length) { const li = document.createElement('li'); li.innerHTML = '<small>No quick tasks yet.</small>'; ul.appendChild(li); }
+    quick.forEach((q, i) => {
+      const li = document.createElement('li');
+      const t = document.createElement('span'); t.textContent = q.task;
+      if (q.project) { const sm = document.createElement('small'); sm.textContent = ' · ' + q.project; t.appendChild(sm); }
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = '×'; x.setAttribute('aria-label', 'Remove ' + q.task);
+      x.addEventListener('click', () => { quick.splice(i, 1); store.set('bb_quick', quick); renderQuick(); });
+      li.appendChild(t); li.appendChild(x); ul.appendChild(li);
+    });
+  }
+
+  function applyQuick(f, replace) {
+    $('#task').value = f.task || '';
+    $('#project').value = f.project || '';
+    const d = $('#detail');
+    if (f.detail && (replace || !d.value.trim())) d.value = f.detail;
+    d.focus();
+    d.setSelectionRange(d.value.length, d.value.length);
+  }
+
+  function saveQuick() {
+    const task = $('#task').value.trim();
+    if (!task) return showMsg('#formMsg', 'Type a task name first, then tap "Save as quick task".', 'err');
+    quick = quick.filter((q) => q.task.toLowerCase() !== task.toLowerCase());
+    quick.unshift({ task: task, project: $('#project').value.trim(), detail: '' });
+    quick = quick.slice(0, 12);
+    store.set('bb_quick', quick);
+    renderQuick();
+    showMsg('#formMsg', '"' + task + '" is now a quick task.', 'ok');
   }
 
   // ---------- network ----------
@@ -658,14 +837,34 @@
         store.set('bb_sheet_rows', sheetRows);
       } else { e.state = 'error'; e.error = r.error; }
     } else if (op.op === 'update') {
-      const e = op.targetId ? entries.find((x) => x.id === op.targetId) : sheetRows.find((x) => x.row === op.row);
-      if (e) { delete e.pending; if (r.ok) { e.status = r.status || e.status; if (r.row) e.row = r.row; } else { e.error = r.error; } }
+      const e = findRef(op.ref) || (op.targetId ? entries.find((x) => x.id === op.targetId) : sheetRows.find((x) => x.row === op.row));
+      if (e) { delete e.pending; if (r.ok) { e.status = r.status || e.status; if (r.row) e.row = r.row; delete e.editError; } else { e.editError = r.error; } }
+      store.set('bb_sheet_rows', sheetRows);
+    } else if (op.op === 'edit') {
+      const e = findRef(op.ref);
+      if (e) {
+        delete e.pending;
+        if (r.ok) { ['time', 'task', 'detail', 'project', 'status'].forEach((k) => { if (r[k] !== undefined) e[k] = r[k]; }); e.row = r.row; delete e.editError; }
+        else e.editError = r.error;
+      }
+      store.set('bb_sheet_rows', sheetRows);
+    } else if (op.op === 'delete') {
+      const e = findRef(op.ref);
+      if (r.ok) {
+        entries = entries.filter((x) => x !== e);
+        sheetRows = sheetRows.filter((x) => x !== e);
+        [entries, sheetRows].forEach((list) => list.forEach((x) => {
+          if (x.row > r.row) x.row -= 1;
+          if (r.no && Number(x.no) > Number(r.no)) x.no = Number(x.no) - 1;
+        }));
+      } else if (e) { delete e.deleting; e.editError = r.error; }
       store.set('bb_sheet_rows', sheetRows);
     }
   }
 
   async function refresh(quiet) {
     if (!settings.url || !navigator.onLine) { if (!quiet) showMsg('#listMsg', navigator.onLine ? 'Connect your sheet in Settings first.' : 'You are offline.', 'err'); return; }
+    if (outbox.length) { if (!quiet) showMsg('#listMsg', 'Sending your changes first…', 'ok'); sync(); return; }
     try {
       const res = await post({ action: 'recent' });
       if (!res.ok) throw new Error(res.error || 'Could not read the sheet');
@@ -729,6 +928,9 @@
   $('#openSettings').addEventListener('click', openSettings);
   $('#setupBtn').addEventListener('click', openSettings);
   $('#saveSettings').addEventListener('click', saveSettings);
+  $('#editSave').addEventListener('click', saveEdit);
+  $('#editDelete').addEventListener('click', deleteFromEdit);
+  $('#saveQuick').addEventListener('click', saveQuick);
   $('#refreshBtn').addEventListener('click', () => { refresh(false); sync(); });
   window.addEventListener('online', () => { lastError = ''; sync(); });
   window.addEventListener('offline', render);
