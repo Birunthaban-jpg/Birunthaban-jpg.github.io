@@ -229,7 +229,7 @@
   let sheetRows = store.get('bb_sheet_rows', []);// recent rows read from the sheet
   let projects = store.get('bb_projects', []);
   let syncing = false, lastError = '';
-  let slotKey = null, status = 'Completed';
+  let slotKey = null, status = 'Completed', slotTouched = false;
 
   const $ = (s) => document.querySelector(s);
   const persist = () => { store.set('bb_entries', entries); store.set('bb_outbox', outbox); };
@@ -311,7 +311,7 @@
       b.className = 'chip' + (s.key !== 'custom' && done.has(normTime(s.label)) ? ' done' : '');
       b.textContent = s.lunch ? 'Lunch ' + s.label : s.label;
       b.setAttribute('aria-pressed', String(s.key === slotKey));
-      b.addEventListener('click', () => { slotKey = s.key; setStatus(defaultStatusFor(currentSlot(), date)); renderForm(); });
+      b.addEventListener('click', () => { slotKey = s.key; slotTouched = true; setStatus(defaultStatusFor(currentSlot(), date)); renderForm(); });
       box.appendChild(b);
     });
   }
@@ -471,6 +471,7 @@
     $('#detail').value = ''; $('#task').value = ''; $('#comment').value = ''; $('#deadline').value = '';
     showMsg('#formMsg', navigator.onLine && settings.url ? 'Saved. Sending to the sheet…' : 'Saved on this device. It will go to the sheet when you are online.', 'ok');
     slotKey = pickSlot(date);
+    slotTouched = false;
     setStatus(defaultStatusFor(currentSlot(), date));
     render();
     sync();
@@ -578,6 +579,8 @@
       projects = res.projects || [];
       settings.ai = !!res.ai;
       store.set('bb_sheet_rows', sheetRows); store.set('bb_projects', projects); store.set('bb_settings', settings);
+      // The sheet may show slots already filled: move to the next open slot unless you picked one yourself.
+      if (!slotTouched) { const d = $('#date').value || todayISO(); slotKey = pickSlot(d); setStatus(defaultStatusFor(currentSlot(), d)); }
       if (!quiet) showMsg('#listMsg', 'Up to date with the sheet.', 'ok');
       render();
     } catch (err) {
@@ -619,7 +622,7 @@
   slotKey = pickSlot(todayISO());
   setStatus(defaultStatusFor(currentSlot(), todayISO()));
 
-  $('#date').addEventListener('change', () => { const d = $('#date').value || todayISO(); slotKey = pickSlot(d); setStatus(defaultStatusFor(currentSlot(), d)); render(); });
+  $('#date').addEventListener('change', () => { const d = $('#date').value || todayISO(); slotTouched = false; slotKey = pickSlot(d); setStatus(defaultStatusFor(currentSlot(), d)); render(); });
   $('#cStart').addEventListener('change', renderForm);
   $('#cEnd').addEventListener('change', renderForm);
   document.querySelectorAll('#status button').forEach((b) => b.addEventListener('click', () => { setStatus(b.dataset.v); renderForm(); }));
