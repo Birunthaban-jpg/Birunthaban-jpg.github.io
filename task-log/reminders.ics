@@ -21,11 +21,11 @@ END:VEVENT
 BEGIN:VEVENT
 UID:bb-tasklog-reminder-1@brainbots-task-log
 DTSTAMP:20261208T000000Z
-DTSTART:20261209T065000Z
+DTSTART:20261209T073000Z
 DURATION:PT5M
 RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR
-SUMMARY:Update BrainBots task log (12:20 PM)
-DESCRIPTION:Log the 11:00-12:20 slot (before lunch) in the Task Log app.
+SUMMARY:Update BrainBots task log (1:00 PM)
+DESCRIPTION:Log the 11:00-1:00 slot in the Task Log app.
 BEGIN:VALARM
 ACTION:DISPLAY
 DESCRIPTION:Update BrainBots task log
@@ -39,7 +39,7 @@ DTSTART:20261209T093000Z
 DURATION:PT5M
 RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR
 SUMMARY:Update BrainBots task log (3:00 PM)
-DESCRIPTION:Log the after-lunch slot in the Task Log app.
+DESCRIPTION:Log the 1:00-3:00 slot in the Task Log app.
 BEGIN:VALARM
 ACTION:DISPLAY
 DESCRIPTION:Update BrainBots task log
