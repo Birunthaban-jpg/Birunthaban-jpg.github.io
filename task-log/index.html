@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f5c4c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Task Log">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<title>BrainBots Task Log</title>
+<style>
+  :root {
+    --bg: #f2f5f4; --card: #ffffff; --ink: #14201c; --muted: #5b6b65; --line: #dfe6e3;
+    --accent: #0f5c4c; --accent-ink: #ffffff; --accent-soft: #e5f1ed;
+    --amber: #9a5b00; --amber-soft: #fff2d9; --red: #b42318; --red-soft: #fdeceb;
+    --green: #1e6b3a; --green-soft: #e4f4e9; --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1412; --card: #17201d; --ink: #e6eeeb; --muted: #97a8a2; --line: #26332f;
+      --accent: #49b59b; --accent-ink: #06221b; --accent-soft: #1b2c27;
+      --amber: #f0b45a; --amber-soft: #2e2414; --red: #ff8a80; --red-soft: #3a1c1a;
+      --green: #7fd39b; --green-soft: #17301f;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  }
+  header {
+    position: sticky; top: 0; z-index: 5; background: var(--bg);
+    padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+    display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line);
+  }
+  header img { width: 32px; height: 32px; border-radius: 8px; }
+  .brand { flex: 1; min-width: 0; }
+  .brand b { display: block; font-size: 17px; letter-spacing: -0.01em; }
+  .brand span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill {
+    font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px;
+    background: var(--green-soft); color: var(--green); white-space: nowrap; border: 0;
+  }
+  .pill.off { background: var(--amber-soft); color: var(--amber); }
+  .pill.err { background: var(--red-soft); color: var(--red); }
+  .icon-btn {
+    width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--card); color: var(--ink); display: grid; place-items: center; cursor: pointer;
+  }
+  main { max-width: 560px; margin: 0 auto; padding: 14px 14px 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .card h2 small { font-weight: 500; color: var(--muted); font-size: 13px; }
+  label.f { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
+  input, textarea, select {
+    width: 100%; font: inherit; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; outline: none;
+  }
+  input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  textarea { min-height: 92px; resize: vertical; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .row2 label.f { margin-top: 14px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    font: inherit; font-size: 14px; padding: 8px 12px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink); position: relative;
+  }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .chip.done::after {
+    content: ""; position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%;
+    background: var(--green); border: 2px solid var(--card);
+  }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 3px; }
+  .seg button { font: inherit; font-size: 14px; border: 0; border-radius: 8px; padding: 8px 4px; background: transparent; color: var(--ink); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--card); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+  .check { display: flex; gap: 10px; align-items: center; margin-top: 14px; font-size: 14px; color: var(--muted); }
+  .check input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .btn {
+    font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 13px 16px; cursor: pointer;
+    background: var(--accent); color: var(--accent-ink); width: 100%; margin-top: 16px;
+  }
+  .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+  .btn.small { width: auto; margin: 0; padding: 7px 12px; font-size: 13px; border-radius: 9px; }
+  .hint { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  .msg { font-size: 14px; padding: 10px 12px; border-radius: 10px; margin-top: 12px; display: none; }
+  .msg.show { display: block; }
+  .msg.err { background: var(--red-soft); color: var(--red); }
+  .msg.ok { background: var(--green-soft); color: var(--green); }
+  .next { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--muted); margin: 0 2px 14px; }
+  .next b { color: var(--ink); }
+  ul.list { list-style: none; margin: 0; padding: 0; }
+  ul.list li { padding: 12px 0; border-top: 1px solid var(--line); }
+  ul.list li:first-child { border-top: 0; padding-top: 0; }
+  .li-top { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+  .time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .task { font-weight: 600; margin-top: 2px; }
+  .detail { font-size: 14px; color: var(--muted); margin-top: 2px; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+  .badge { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 6px; background: var(--bg); color: var(--muted); }
+  .badge.st-completed { background: var(--green-soft); color: var(--green); }
+  .badge.st-inprogress { background: var(--amber-soft); color: var(--amber); }
+  .badge.st-issue, .badge.err { background: var(--red-soft); color: var(--red); }
+  .badge.wait { background: var(--amber-soft); color: var(--amber); }
+  .empty { color: var(--muted); font-size: 14px; }
+  .links { display: grid; gap: 10px; }
+  .links a, .links button { text-align: center; text-decoration: none; }
+  dialog { border: 0; border-radius: 16px; padding: 0; width: min(520px, calc(100vw - 24px)); background: var(--card); color: var(--ink); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog .card { margin: 0; border: 0; }
+  .hidden { display: none !important; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<header>
+  <img src="icons/icon-192.png" alt="">
+  <div class="brand"><b>Task Log</b><span id="sheetName">BrainBots time tracking</span></div>
+  <button class="pill" id="pill" type="button" title="Send now">…</button>
+  <button class="icon-btn" id="openSettings" type="button" aria-label="Settings">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+</header>
+
+<main>
+  <section class="card hidden" id="setupCard">
+    <h2>Connect your sheet</h2>
+    <p class="hint" style="margin-top:0">Paste the Web app URL from your Google Apps Script and your PIN. You only do this once on each device.</p>
+    <button class="btn" id="setupBtn" type="button">Open settings</button>
+  </section>
+
+  <div class="next" id="next"></div>
+
+  <section class="card" id="formCard">
+    <h2>New entry <small><input type="date" id="date" aria-label="Date" style="width:auto;padding:6px 8px;font-size:14px"></small></h2>
+
+    <label class="f">Time slot</label>
+    <div class="chips" id="slots" role="group" aria-label="Time slot"></div>
+    <div class="row2 hidden" id="customTimes">
+      <div><label class="f" for="cStart">From</label><input type="time" id="cStart" value="09:00"></div>
+      <div><label class="f" for="cEnd">To</label><input type="time" id="cEnd" value="11:00"></div>
+    </div>
+
+    <div id="workFields">
+      <label class="f" for="detail">What did you do?</label>
+      <textarea id="detail" placeholder="e.g. tested the RFID reader for the attendance system with Arduino"></textarea>
+
+      <div class="row2">
+        <div><label class="f" for="task">Task name <span style="font-weight:400">(optional)</span></label><input id="task" placeholder="Auto if blank" autocomplete="off"></div>
+        <div><label class="f" for="project">Project</label><input id="project" list="projectList" placeholder="e.g. Innovation Event" autocomplete="off"></div>
+      </div>
+      <datalist id="projectList"></datalist>
+
+      <label class="f">Status</label>
+      <div class="seg" id="status" role="group" aria-label="Status">
+        <button type="button" data-v="Completed">Completed</button>
+        <button type="button" data-v="In Progress">In progress</button>
+        <button type="button" data-v="Have Issue">Have issue</button>
+      </div>
+
+      <details>
+        <summary>Deadline or issue note</summary>
+        <div class="row2">
+          <div><label class="f" for="deadline">Deadline</label><input type="date" id="deadline"></div>
+          <div></div>
+        </div>
+        <label class="f" for="comment">Issue / comment for staff</label>
+        <input id="comment" placeholder="Only if there was a problem">
+      </details>
+
+      <label class="check hidden" id="aiRow"><input type="checkbox" id="polish" checked> Tidy my wording with AI before it goes in the sheet</label>
+    </div>
+
+    <p class="hint hidden" id="lunchHint">Adds a 40-minute lunch break row.</p>
+    <button class="btn" id="saveBtn" type="button">Save entry</button>
+    <div class="msg" id="formMsg" role="status"></div>
+  </section>
+
+  <section class="card">
+    <h2><span id="listTitle">Today</span> <small id="listCount"></small></h2>
+    <ul class="list" id="list"></ul>
+    <div class="msg" id="listMsg" role="status"></div>
+  </section>
+
+  <section class="links">
+    <button class="btn ghost" id="refreshBtn" type="button">Refresh from sheet</button>
+    <a class="btn ghost" id="sheetLink" href="https://docs.google.com/spreadsheets/d/1ew4OYUGPac2FenkIp4SbRNf6mABYo99ECa2h3j9h9r0/edit" target="_blank" rel="noopener">Open the Google Sheet</a>
+    <a class="btn ghost" href="reminders.ics">Add update reminders to Calendar</a>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form method="dialog" class="card" id="settingsForm">
+    <h2>Settings</h2>
+    <label class="f" for="sUrl">Apps Script Web app URL</label>
+    <input id="sUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
+    <label class="f" for="sPin">PIN</label>
+    <input id="sPin" type="password" autocomplete="off" placeholder="Same PIN as in Code.gs">
+    <label class="f" for="sLunch">Lunch usually starts at</label>
+    <input id="sLunch" type="time" min="11:30" max="14:00" step="300">
+    <p class="hint">Lunch is 40 minutes. The time slots around it adjust to match.</p>
+    <div class="msg" id="setMsg" role="status"></div>
+    <div class="row2">
+      <button class="btn ghost" value="cancel" type="submit">Close</button>
+      <button class="btn" id="saveSettings" type="button">Save and test</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- storage ----------
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  };
+  let settings = Object.assign({ url: '', pin: '', lunch: '12:20', ai: false, sheet: '' }, store.get('bb_settings', {}));
+  let entries = store.get('bb_entries', []);     // what you logged on this device
+  let outbox = store.get('bb_outbox', []);       // operations waiting to reach the sheet
+  let sheetRows = store.get('bb_sheet_rows', []);// recent rows read from the sheet
+  let projects = store.get('bb_projects', []);
+  let syncing = false, lastError = '';
+  let slotKey = null, status = 'Completed';
+
+  const $ = (s) => document.querySelector(s);
+  const persist = () => { store.set('bb_entries', entries); store.set('bb_outbox', outbox); };
+
+  // ---------- time helpers ----------
+  const pad = (n) => String(n).padStart(2, '0');
+  const toMin = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
+  const fromMin = (n) => pad(Math.floor(n / 60)) + ':' + pad(n % 60);
+  const fmt12 = (t) => { let [h, m] = t.split(':').map(Number); const ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12; return h + ':' + pad(m) + ' ' + ap; };
+  const rangeLabel = (a, b) => fmt12(a) + ' - ' + fmt12(b);
+  const todayISO = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+  const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+  const normTime = (s) => String(s || '').replace(/^'/, '').replace(/\s+/g, '').toLowerCase();
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  function startOf(label) {
+    const m = String(label).match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+    if (!m) return 9999;
+    let h = Number(m[1]) % 12; if (/pm/i.test(m[3])) h += 12;
+    return h * 60 + Number(m[2]);
+  }
+  function prettyDate(iso) {
+    const [y, mo, d] = iso.split('-').map(Number);
+    return new Date(y, mo - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+
+  function slots() {
+    let ls = settings.lunch || '12:20';
+    if (toMin(ls) < toMin('11:30') || toMin(ls) > toMin('14:00')) ls = '12:20';
+    const le = fromMin(toMin(ls) + 40);
+    return [
+      { key: 's1', start: '09:00', end: '11:00' },
+      { key: 's2', start: '11:00', end: ls },
+      { key: 'lunch', start: ls, end: le, lunch: true },
+      { key: 's3', start: le, end: '15:00' },
+      { key: 's4', start: '15:00', end: '17:30' }
+    ].map((s) => Object.assign(s, { label: rangeLabel(s.start, s.end) }));
+  }
+
+  function loggedTimes(date) {
+    const set = new Set();
+    entries.filter((e) => e.date === date).forEach((e) => set.add(normTime(e.time)));
+    sheetRows.filter((r) => r.date === date).forEach((r) => set.add(normTime(r.time)));
+    return set;
+  }
+
+  function pickSlot(date) {
+    const all = slots();
+    const done = loggedTimes(date);
+    if (date !== todayISO()) return (all.find((s) => !done.has(normTime(s.label))) || all[0]).key;
+    const started = all.filter((s) => toMin(s.start) <= nowMin());
+    const open = started.find((s) => !done.has(normTime(s.label)));
+    if (open) return open.key;
+    return (started[started.length - 1] || all[0]).key;
+  }
+
+  function currentSlot() {
+    if (slotKey === 'custom') {
+      const a = $('#cStart').value, b = $('#cEnd').value;
+      return { key: 'custom', start: a, end: b, label: a && b ? rangeLabel(a, b) : '' };
+    }
+    return slots().find((s) => s.key === slotKey) || slots()[0];
+  }
+
+  function defaultStatusFor(slot, date) {
+    if (!slot || slot.lunch) return 'Completed';
+    if (date === todayISO() && slot.end && toMin(slot.end) > nowMin()) return 'In Progress';
+    return 'Completed';
+  }
+
+  // ---------- rendering ----------
+  function renderSlots() {
+    const date = $('#date').value || todayISO();
+    const done = loggedTimes(date);
+    const box = $('#slots');
+    box.textContent = '';
+    slots().concat([{ key: 'custom', label: 'Other time' }]).forEach((s) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (s.key !== 'custom' && done.has(normTime(s.label)) ? ' done' : '');
+      b.textContent = s.lunch ? 'Lunch ' + s.label : s.label;
+      b.setAttribute('aria-pressed', String(s.key === slotKey));
+      b.addEventListener('click', () => { slotKey = s.key; setStatus(defaultStatusFor(currentSlot(), date)); renderForm(); });
+      box.appendChild(b);
+    });
+  }
+
+  function renderForm() {
+    renderSlots();
+    const slot = currentSlot();
+    const lunch = !!slot.lunch;
+    $('#customTimes').classList.toggle('hidden', slotKey !== 'custom');
+    $('#workFields').classList.toggle('hidden', lunch);
+    $('#lunchHint').classList.toggle('hidden', !lunch);
+    $('#saveBtn').textContent = lunch ? 'Save lunch break' : 'Save entry';
+    $('#aiRow').classList.toggle('hidden', !settings.ai);
+    document.querySelectorAll('#status button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === status)));
+    const dl = $('#projectList');
+    dl.textContent = '';
+    allProjects().forEach((p) => { const o = document.createElement('option'); o.value = p; dl.appendChild(o); });
+  }
+
+  function setStatus(v) { status = v; }
+
+  function allProjects() {
+    const seen = new Set(), out = [];
+    projects.concat(entries.map((e) => e.project)).forEach((p) => {
+      p = (p || '').trim();
+      if (p && !seen.has(p.toLowerCase())) { seen.add(p.toLowerCase()); out.push(p); }
+    });
+    return out;
+  }
+
+  function statusClass(s) {
+    return s === 'Completed' ? 'st-completed' : s === 'In Progress' ? 'st-inprogress' : s === 'Have Issue' ? 'st-issue' : '';
+  }
+
+  function renderList() {
+    const date = $('#date').value || todayISO();
+    $('#listTitle').textContent = date === todayISO() ? 'Today' : prettyDate(date);
+    const local = entries.filter((e) => e.date === date);
+    const localRows = new Set(local.filter((e) => e.row).map((e) => e.row));
+    const localKeys = new Set(local.map((e) => normTime(e.time) + '|' + (e.task || '').toLowerCase()));
+    const fromSheet = sheetRows.filter((r) => r.date === date && !localRows.has(r.row) &&
+      !localKeys.has(normTime(r.time) + '|' + (r.task || '').toLowerCase()));
+    const items = local.map((e) => ({ src: 'local', e: e, start: startOf(e.time) }))
+      .concat(fromSheet.map((r) => ({ src: 'sheet', e: r, start: startOf(r.time) })))
+      .sort((a, b) => a.start - b.start);
+
+    const ul = $('#list');
+    ul.textContent = '';
+    $('#listCount').textContent = items.length ? items.length + (items.length === 1 ? ' row' : ' rows') : '';
+    if (!items.length) {
+      const li = document.createElement('li');
+      li.className = 'empty';
+      li.textContent = 'Nothing logged for this day yet.';
+      ul.appendChild(li);
+      return;
+    }
+    items.forEach((it) => {
+      const e = it.e;
+      const li = document.createElement('li');
+      const top = document.createElement('div'); top.className = 'li-top';
+      const time = document.createElement('span'); time.className = 'time'; time.textContent = String(e.time).replace(/^'/, '');
+      top.appendChild(time);
+      li.appendChild(top);
+      const task = document.createElement('div'); task.className = 'task'; task.textContent = e.task || '(auto task name)';
+      li.appendChild(task);
+      if (e.detail) { const d = document.createElement('div'); d.className = 'detail'; d.textContent = e.detail; li.appendChild(d); }
+
+      const badges = document.createElement('div'); badges.className = 'badges';
+      if (e.status) { const s = document.createElement('span'); s.className = 'badge ' + statusClass(e.status); s.textContent = e.status; badges.appendChild(s); }
+      const sync = document.createElement('span'); sync.className = 'badge';
+      if (it.src === 'sheet') { sync.textContent = 'In sheet, row ' + e.row; }
+      else if (e.state === 'sent') { sync.textContent = 'In sheet, row ' + e.row; }
+      else if (e.state === 'error') { sync.className = 'badge err'; sync.textContent = 'Not saved: ' + (e.error || 'error'); }
+      else { sync.className = 'badge wait'; sync.textContent = navigator.onLine ? 'Sending…' : 'Waiting for internet'; }
+      if (e.pending) { sync.className = 'badge wait'; sync.textContent = 'Status change waiting'; }
+      badges.appendChild(sync);
+
+      if (e.status === 'In Progress' || e.status === 'Have Issue') {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost small'; b.textContent = 'Mark completed';
+        b.addEventListener('click', () => markCompleted(it));
+        badges.appendChild(b);
+      }
+      if (it.src === 'local' && (e.state === 'waiting' || e.state === 'error')) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost small'; b.textContent = 'Remove';
+        b.addEventListener('click', () => removeLocal(e.id));
+        badges.appendChild(b);
+      }
+      li.appendChild(badges);
+      ul.appendChild(li);
+    });
+  }
+
+  function renderStatus() {
+    const pill = $('#pill');
+    const waiting = outbox.length;
+    pill.className = 'pill';
+    if (!settings.url) { pill.className = 'pill off'; pill.textContent = 'Not connected'; }
+    else if (!navigator.onLine) { pill.className = 'pill off'; pill.textContent = 'Offline' + (waiting ? ' · ' + waiting + ' waiting' : ''); }
+    else if (syncing) { pill.textContent = 'Sending…'; }
+    else if (lastError) { pill.className = 'pill err'; pill.textContent = 'Not sent' + (waiting ? ' · ' + waiting : ''); }
+    else if (waiting) { pill.className = 'pill off'; pill.textContent = waiting + ' waiting'; }
+    else { pill.textContent = 'All saved'; }
+    $('#setupCard').classList.toggle('hidden', !!settings.url);
+    $('#sheetName').textContent = settings.sheet || 'BrainBots time tracking';
+    showMsg('#listMsg', lastError, 'err');
+  }
+
+  function renderNext() {
+    const marks = [toMin('11:00'), toMin(settings.lunch || '12:20'), toMin('15:00'), toMin('17:30')];
+    const n = nowMin();
+    const next = marks.find((m) => m >= n);
+    const day = new Date().getDay();
+    const el = $('#next');
+    el.textContent = '';
+    const span = document.createElement('span');
+    if (day === 0 || day === 6) span.textContent = 'Weekend. No updates due.';
+    else if (next === undefined) span.textContent = 'Work day finished. All slots end at 5:30 PM.';
+    else { span.append('Next update due '); const b = document.createElement('b'); b.textContent = fmt12(fromMin(next)); span.appendChild(b); }
+    el.appendChild(span);
+  }
+
+  function render() { renderForm(); renderList(); renderStatus(); renderNext(); }
+
+  function showMsg(sel, text, kind) {
+    const el = $(sel);
+    el.textContent = text || '';
+    el.className = 'msg' + (text ? ' show ' + (kind || 'ok') : '');
+  }
+
+  // ---------- actions ----------
+  function saveEntry() {
+    const date = $('#date').value || todayISO();
+    const slot = currentSlot();
+    if (!slot.label) return showMsg('#formMsg', 'Pick the start and end time.', 'err');
+    if (slotKey === 'custom' && toMin(slot.end) <= toMin(slot.start)) return showMsg('#formMsg', 'The end time must be after the start time.', 'err');
+
+    let entry;
+    if (slot.lunch) {
+      entry = { id: uid(), date: date, time: slot.label, lunch: true, task: 'Lunch break', detail: '40 minutes', status: '', state: 'waiting' };
+    } else {
+      const detail = $('#detail').value.trim();
+      const task = $('#task').value.trim();
+      if (!detail && !task) return showMsg('#formMsg', 'Write what you did first.', 'err');
+      entry = {
+        id: uid(), date: date, time: slot.label, task: task, detail: detail, project: $('#project').value.trim(),
+        status: status, deadline: $('#deadline').value || '', comment: $('#comment').value.trim(),
+        polish: !!(settings.ai && $('#polish').checked), state: 'waiting'
+      };
+    }
+
+    if (slotKey !== 'custom' && loggedTimes(date).has(normTime(slot.label)) &&
+        !window.confirm(slot.label + ' already has a row for this day. Add another row for the same time?')) return;
+
+    entries.push(entry);
+    outbox.push({ op: 'add', id: entry.id, entry: payload(entry) });
+    persist();
+    $('#detail').value = ''; $('#task').value = ''; $('#comment').value = ''; $('#deadline').value = '';
+    showMsg('#formMsg', navigator.onLine && settings.url ? 'Saved. Sending to the sheet…' : 'Saved on this device. It will go to the sheet when you are online.', 'ok');
+    slotKey = pickSlot(date);
+    setStatus(defaultStatusFor(currentSlot(), date));
+    render();
+    sync();
+  }
+
+  function payload(e) {
+    return { date: e.date, time: e.time, lunch: !!e.lunch, task: e.task, detail: e.detail, project: e.project,
+      status: e.status, deadline: e.deadline, comment: e.comment, polish: !!e.polish };
+  }
+
+  function removeLocal(id) {
+    if (!window.confirm('Remove this entry? It has not reached the sheet.')) return;
+    entries = entries.filter((e) => e.id !== id);
+    outbox = outbox.filter((o) => o.id !== id);
+    persist(); render();
+  }
+
+  function markCompleted(it) {
+    const e = it.e;
+    if (it.src === 'local' && e.state !== 'sent') {
+      // Not in the sheet yet: change the queued entry instead.
+      e.status = 'Completed';
+      const op = outbox.find((o) => o.id === e.id);
+      if (op) op.entry.status = 'Completed';
+      persist(); render(); sync();
+      return;
+    }
+    const op = { op: 'update', id: uid(), row: e.row || 0, entry: { date: e.date, time: String(e.time).replace(/^'/, ''), task: e.task, status: 'Completed' } };
+    if (it.src === 'local') op.targetId = e.id;
+    e.status = 'Completed'; e.pending = true;
+    if (it.src === 'sheet') store.set('bb_sheet_rows', sheetRows);
+    outbox.push(op);
+    persist(); render(); sync();
+  }
+
+  // ---------- network ----------
+  async function post(body) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 60000);
+    try {
+      const res = await fetch(settings.url, { method: 'POST', body: JSON.stringify(Object.assign({ pin: settings.pin }, body)), signal: ctrl.signal });
+      const text = await res.text();
+      try { return JSON.parse(text); }
+      catch (e) { throw new Error('The URL did not answer like the task log script. Check it ends in /exec and access is set to Anyone.'); }
+    } finally { clearTimeout(timer); }
+  }
+
+  async function sync() {
+    if (syncing || !outbox.length || !settings.url) { renderStatus(); return; }
+    if (!navigator.onLine) { renderStatus(); renderList(); return; }
+    syncing = true; renderStatus();
+    const batch = outbox.slice(0, 15);
+    const byId = new Map(batch.map((o) => [o.id, o]));
+    let again = false;
+    try {
+      const res = await post({ action: 'sync', ops: batch });
+      if (!res.ok) {
+        lastError = res.error === 'Wrong PIN' ? 'Wrong PIN. Fix it in Settings.' : (res.error || 'The sheet did not accept the entries.');
+      } else {
+        lastError = '';
+        res.results.forEach((r) => applyResult(r, byId.get(r.id)));
+        const handled = new Set(res.results.map((r) => r.id));
+        outbox = outbox.filter((o) => !handled.has(o.id));
+        persist();
+        again = outbox.length > 0;
+        if (!again && /Sending|will go to the sheet/.test($('#formMsg').textContent)) showMsg('#formMsg', 'Added to the sheet.', 'ok');
+      }
+    } catch (err) {
+      lastError = navigator.onLine ? (err.name === 'AbortError' ? 'The sheet took too long to answer. Will try again.' : (err.message && err.message.indexOf('URL') >= 0 ? err.message : 'Could not reach the sheet. Will try again.')) : '';
+    }
+    syncing = false;
+    render();
+    if (again) setTimeout(sync, 300);
+    else if (!lastError) refresh(true);
+  }
+
+  function applyResult(r, op) {
+    if (!op) return;
+    if (op.op === 'add') {
+      const e = entries.find((x) => x.id === op.id);
+      if (!e) return;
+      if (r.ok) {
+        e.state = 'sent'; e.row = r.row; e.no = r.no;
+        if (r.task) e.task = r.task;
+        if (r.detail) e.detail = r.detail;
+        if (r.project !== undefined && r.project !== '') e.project = r.project;
+        if (r.status) e.status = r.status;
+        delete e.error;
+      } else { e.state = 'error'; e.error = r.error; }
+    } else if (op.op === 'update') {
+      const e = op.targetId ? entries.find((x) => x.id === op.targetId) : sheetRows.find((x) => x.row === op.row);
+      if (e) { delete e.pending; if (r.ok) { e.status = r.status || e.status; if (r.row) e.row = r.row; } else { e.error = r.error; } }
+      store.set('bb_sheet_rows', sheetRows);
+    }
+  }
+
+  async function refresh(quiet) {
+    if (!settings.url || !navigator.onLine) { if (!quiet) showMsg('#listMsg', navigator.onLine ? 'Connect your sheet in Settings first.' : 'You are offline.', 'err'); return; }
+    try {
+      const res = await post({ action: 'recent' });
+      if (!res.ok) throw new Error(res.error || 'Could not read the sheet');
+      // keep local "pending" status edits on top of what the sheet says
+      const pendingRows = new Set(sheetRows.filter((r) => r.pending).map((r) => r.row));
+      sheetRows = res.rows.map((r) => pendingRows.has(r.row) ? Object.assign(r, { status: 'Completed', pending: true }) : r);
+      projects = res.projects || [];
+      settings.ai = !!res.ai;
+      store.set('bb_sheet_rows', sheetRows); store.set('bb_projects', projects); store.set('bb_settings', settings);
+      if (!quiet) showMsg('#listMsg', 'Up to date with the sheet.', 'ok');
+      render();
+    } catch (err) {
+      if (!quiet) showMsg('#listMsg', err.message || 'Could not read the sheet.', 'err');
+    }
+  }
+
+  // ---------- settings ----------
+  function openSettings() {
+    $('#sUrl').value = settings.url; $('#sPin').value = settings.pin; $('#sLunch').value = settings.lunch || '12:20';
+    showMsg('#setMsg', '');
+    $('#settings').showModal();
+  }
+
+  async function saveSettings() {
+    const url = $('#sUrl').value.trim(), pin = $('#sPin').value.trim(), lunch = $('#sLunch').value || '12:20';
+    if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) return showMsg('#setMsg', 'Paste the Web app URL from Apps Script (it starts with https://script.google.com/).', 'err');
+    if (!pin) return showMsg('#setMsg', 'Enter your PIN.', 'err');
+    if (toMin(lunch) < toMin('11:30') || toMin(lunch) > toMin('14:00')) return showMsg('#setMsg', 'Lunch start should be between 11:30 AM and 2:00 PM.', 'err');
+    settings.url = url; settings.pin = pin; settings.lunch = lunch;
+    store.set('bb_settings', settings);
+    if (!navigator.onLine) { showMsg('#setMsg', 'Saved. You are offline, so the connection will be tested later.', 'ok'); render(); return; }
+    showMsg('#setMsg', 'Testing…', 'ok');
+    try {
+      const res = await post({ action: 'ping' });
+      if (!res.ok) throw new Error(res.error === 'Wrong PIN' ? 'Wrong PIN. It must match PIN in Code.gs.' : res.error);
+      settings.ai = !!res.ai; settings.sheet = res.sheet || '';
+      store.set('bb_settings', settings);
+      showMsg('#setMsg', 'Connected to "' + settings.sheet + '".' + (res.ai ? ' AI wording is on.' : ''), 'ok');
+      lastError = '';
+      render(); refresh(true); sync();
+    } catch (err) {
+      showMsg('#setMsg', err.message || 'Could not reach the script.', 'err');
+    }
+  }
+
+  // ---------- wiring ----------
+  $('#date').value = todayISO();
+  slotKey = pickSlot(todayISO());
+  setStatus(defaultStatusFor(currentSlot(), todayISO()));
+
+  $('#date').addEventListener('change', () => { const d = $('#date').value || todayISO(); slotKey = pickSlot(d); setStatus(defaultStatusFor(currentSlot(), d)); render(); });
+  $('#cStart').addEventListener('change', renderForm);
+  $('#cEnd').addEventListener('change', renderForm);
+  document.querySelectorAll('#status button').forEach((b) => b.addEventListener('click', () => { setStatus(b.dataset.v); renderForm(); }));
+  $('#saveBtn').addEventListener('click', saveEntry);
+  $('#pill').addEventListener('click', () => { lastError = ''; sync(); });
+  $('#openSettings').addEventListener('click', openSettings);
+  $('#setupBtn').addEventListener('click', openSettings);
+  $('#saveSettings').addEventListener('click', saveSettings);
+  $('#refreshBtn').addEventListener('click', () => { refresh(false); sync(); });
+  window.addEventListener('online', () => { lastError = ''; sync(); });
+  window.addEventListener('offline', render);
+  let lastToday = todayISO();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    // A new day started while the app was in the background: move the form to today.
+    if (lastToday !== todayISO() && (!$('#date').value || $('#date').value === lastToday)) {
+      $('#date').value = todayISO();
+      slotKey = pickSlot(todayISO());
+      setStatus(defaultStatusFor(currentSlot(), todayISO()));
+    }
+    lastToday = todayISO();
+    render(); sync(); refresh(true);
+  });
+  setInterval(sync, 30000);
+  setInterval(renderNext, 60000);
+
+  render();
+  sync();
+  refresh(true);
+
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  }
+})();
+</script>
+</body>
+</html>
