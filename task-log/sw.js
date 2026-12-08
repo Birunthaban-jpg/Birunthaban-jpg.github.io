@@ -1,5 +1,5 @@
 // Keeps the app working with no internet. Entries themselves are stored in the page (localStorage).
-const CACHE = 'bb-tasklog-v2';
+const CACHE = 'bb-tasklog-v3';
 const ASSETS = [
   './',
   './index.html',

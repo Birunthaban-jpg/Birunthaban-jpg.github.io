@@ -78,6 +78,7 @@
   }
   .seg { display: grid; grid-template-columns: repeat(3, 1fr); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 3px; }
   .seg button { font: inherit; font-size: 14px; border: 0; border-radius: 8px; padding: 8px 4px; background: transparent; color: var(--ink); cursor: pointer; }
+  .seg.two { grid-template-columns: 1fr 1fr; }
   .seg button[aria-pressed="true"] { background: var(--card); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.12); }
   details { margin-top: 12px; }
   summary { cursor: pointer; color: var(--muted); font-size: 14px; }
@@ -130,6 +131,11 @@
 </header>
 
 <main>
+  <section class="card hidden" id="updateCard">
+    <h2>Update your Google script</h2>
+    <p class="hint" style="margin-top:0">A newer Code.gs is available (it shortens work rows that overlap your lunch). Paste it into Apps Script, then Deploy → Manage deployments → ✏️ → Version: New version → Deploy. Your URL stays the same.</p>
+  </section>
+
   <section class="card hidden" id="setupCard">
     <h2>Connect your sheet</h2>
     <p class="hint" style="margin-top:0">Paste the Web app URL from your Google Apps Script and your PIN. You only do this once on each device.</p>
@@ -147,6 +153,7 @@
       <div><label class="f" for="cStart">From</label><input type="time" id="cStart" value="09:00"></div>
       <div><label class="f" for="cEnd">To</label><input type="time" id="cEnd" value="11:00"></div>
     </div>
+    <p class="hint hidden" id="slotHint">Took your lunch break in this slot? Log it with the Lunch chip and this slot's time is shortened automatically.</p>
 
     <div id="workFields">
       <label class="f" for="detail">What did you do?</label>
@@ -178,7 +185,17 @@
       <label class="check hidden" id="aiRow"><input type="checkbox" id="polish" checked> Tidy my wording with AI before it goes in the sheet</label>
     </div>
 
-    <p class="hint hidden" id="lunchHint">Adds a 40-minute lunch break row.</p>
+    <div class="hidden" id="lunchBox">
+      <label class="f" for="lunchAt">Lunch started at</label>
+      <div class="row2">
+        <input type="time" id="lunchAt" min="09:00" max="16:50" step="300">
+        <div class="seg two">
+          <button type="button" id="lunchNow">Starting now</button>
+          <button type="button" id="lunchBack">Back just now</button>
+        </div>
+      </div>
+      <p class="hint" id="lunchInfo"></p>
+    </div>
     <button class="btn" id="saveBtn" type="button">Save entry</button>
     <div class="msg" id="formMsg" role="status"></div>
   </section>
@@ -203,9 +220,6 @@
     <input id="sUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
     <label class="f" for="sPin">PIN</label>
     <input id="sPin" type="password" autocomplete="off" placeholder="Same PIN as in Code.gs">
-    <label class="f" for="sLunch">Lunch usually starts at</label>
-    <input id="sLunch" type="time" min="11:30" max="14:00" step="300">
-    <p class="hint">Lunch is 40 minutes. The time slots around it adjust to match.</p>
     <div class="msg" id="setMsg" role="status"></div>
     <div class="row2">
       <button class="btn ghost" value="cancel" type="submit">Close</button>
@@ -223,7 +237,7 @@
     get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   };
-  let settings = Object.assign({ url: '', pin: '', lunch: '12:20', ai: false, sheet: '' }, store.get('bb_settings', {}));
+  let settings = Object.assign({ url: '', pin: '', ai: false, sheet: '', version: 0 }, store.get('bb_settings', {}));
   let entries = store.get('bb_entries', []);     // what you logged on this device
   let outbox = store.get('bb_outbox', []);       // operations waiting to reach the sheet
   let sheetRows = store.get('bb_sheet_rows', []);// recent rows read from the sheet
@@ -244,53 +258,107 @@
   const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
   const normTime = (s) => String(s || '').replace(/^'/, '').replace(/\s+/g, '').toLowerCase();
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  function startOf(label) {
-    const m = String(label).match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-    if (!m) return 9999;
-    let h = Number(m[1]) % 12; if (/pm/i.test(m[3])) h += 12;
-    return h * 60 + Number(m[2]);
+  // Work day 9:00-5:30 in 2-hour slots. Lunch is 40 minutes at any time; slots around it are cut to fit.
+  const BASE = [540, 660, 780, 900, 1050];   // 9:00, 11:00, 1:00, 3:00, 5:30
+  const LUNCH = 40, DAY_START = 540, DAY_END = 1050, MIN_SEG = 30;
+  let lunchAt = null;                         // 'HH:MM' chosen in the lunch box
+
+  function hm(h, m, ap) { h = Number(h) % 12; if (/pm/i.test(ap)) h += 12; return h * 60 + Number(m); }
+  function parseRanges(label) {
+    const re = /(\d{1,2}):(\d{2})\s*(AM|PM)\s*-\s*(\d{1,2}):(\d{2})\s*(AM|PM)/gi;
+    const out = []; let m;
+    while ((m = re.exec(String(label || ''))) !== null) out.push({ start: hm(m[1], m[2], m[3]), end: hm(m[4], m[5], m[6]) });
+    return out;
   }
+  function startOf(label) { const r = parseRanges(label); return r.length ? r[0].start : 9999; }
   function prettyDate(iso) {
     const [y, mo, d] = iso.split('-').map(Number);
     return new Date(y, mo - 1, d).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
   }
+  const clampLunch = (m) => Math.min(Math.max(m, DAY_START), DAY_END - LUNCH);
+  const round5 = (m) => Math.floor(m / 5) * 5;
+  const overlap = (a, b) => Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
 
-  function slots() {
-    let ls = settings.lunch || '12:20';
-    if (toMin(ls) < toMin('11:30') || toMin(ls) > toMin('14:00')) ls = '12:20';
-    const le = fromMin(toMin(ls) + 40);
-    return [
-      { key: 's1', start: '09:00', end: '11:00' },
-      { key: 's2', start: '11:00', end: ls },
-      { key: 'lunch', start: ls, end: le, lunch: true },
-      { key: 's3', start: le, end: '15:00' },
-      { key: 's4', start: '15:00', end: '17:30' }
-    ].map((s) => Object.assign(s, { label: rangeLabel(s.start, s.end) }));
+  function rowsFor(date) {
+    return entries.filter((e) => e.date === date).map((e) => ({ time: e.time, lunch: !!e.lunch }))
+      .concat(sheetRows.filter((r) => r.date === date).map((r) => ({ time: r.time, lunch: /^lunch/i.test(r.task || '') })));
+  }
+  function dayLunch(date) {
+    const l = rowsFor(date).find((r) => r.lunch);
+    const r = l ? parseRanges(l.time) : [];
+    return r.length ? r[0].start : null;
+  }
+  function workRanges(date) {
+    return rowsFor(date).filter((r) => !r.lunch).reduce((acc, r) => acc.concat(parseRanges(r.time)), []);
+  }
+  function isDone(seg, ranges) {
+    const total = ranges.reduce((sum, r) => sum + overlap(seg, r), 0);
+    return total >= Math.min(MIN_SEG, (seg.end - seg.start) / 2);
   }
 
-  function loggedTimes(date) {
-    const set = new Set();
-    entries.filter((e) => e.date === date).forEach((e) => set.add(normTime(e.time)));
-    sheetRows.filter((r) => r.date === date).forEach((r) => set.add(normTime(r.time)));
-    return set;
+  function segments(L) {
+    const pts = new Set(BASE);
+    if (L != null) { pts.add(L); pts.add(L + LUNCH); }
+    const p = Array.from(pts).filter((x) => x >= DAY_START && x <= DAY_END).sort((a, b) => a - b);
+    const segs = [];
+    for (let i = 0; i < p.length - 1; i++) {
+      const seg = { start: p[i], end: p[i + 1] };
+      seg.lunch = L != null && seg.start >= L && seg.end <= L + LUNCH;
+      const last = segs[segs.length - 1];
+      if (seg.lunch && last && last.lunch) last.end = seg.end; else segs.push(seg);
+    }
+    // a work piece shorter than 30 minutes joins its neighbour on the same side of lunch
+    for (let changed = true; changed;) {
+      changed = false;
+      for (let i = 0; i < segs.length; i++) {
+        const seg = segs[i];
+        if (seg.lunch || seg.end - seg.start >= MIN_SEG) continue;
+        const next = segs[i + 1], prev = segs[i - 1];
+        if (next && !next.lunch) { next.start = seg.start; segs.splice(i, 1); changed = true; break; }
+        if (prev && !prev.lunch) { prev.end = seg.end; segs.splice(i, 1); changed = true; break; }
+      }
+    }
+    return segs;
+  }
+
+  function slots(date) {
+    return segments(dayLunch(date)).filter((x) => !x.lunch).map((x) => ({
+      key: 'w' + x.start + '-' + x.end, start: fromMin(x.start), end: fromMin(x.end), s: x.start, e: x.end,
+      label: rangeLabel(fromMin(x.start), fromMin(x.end))
+    }));
   }
 
   function pickSlot(date) {
-    const all = slots();
-    const done = loggedTimes(date);
-    if (date !== todayISO()) return (all.find((s) => !done.has(normTime(s.label))) || all[0]).key;
-    const started = all.filter((s) => toMin(s.start) <= nowMin());
-    const open = started.find((s) => !done.has(normTime(s.label)));
-    if (open) return open.key;
+    const all = slots(date);
+    const ranges = workRanges(date);
+    const open = (list) => list.find((x) => !isDone({ start: x.s, end: x.e }, ranges));
+    if (date !== todayISO()) return (open(all) || all[0]).key;
+    const started = all.filter((x) => x.s <= nowMin());
+    const o = open(started);
+    if (o) return o.key;
     return (started[started.length - 1] || all[0]).key;
   }
 
+  function defaultLunchAt(date) {
+    const L = dayLunch(date);
+    if (L != null) return fromMin(L);
+    if (date === todayISO()) return fromMin(clampLunch(round5(nowMin())));
+    return '12:20';
+  }
+
   function currentSlot() {
+    const date = $('#date').value || todayISO();
     if (slotKey === 'custom') {
       const a = $('#cStart').value, b = $('#cEnd').value;
       return { key: 'custom', start: a, end: b, label: a && b ? rangeLabel(a, b) : '' };
     }
-    return slots().find((s) => s.key === slotKey) || slots()[0];
+    if (slotKey === 'lunch') {
+      const a = lunchAt || defaultLunchAt(date);
+      const b = fromMin(toMin(a) + LUNCH);
+      return { key: 'lunch', lunch: true, start: a, end: b, label: rangeLabel(a, b) };
+    }
+    const all = slots(date);
+    return all.find((x) => x.key === slotKey) || all[0];
   }
 
   function defaultStatusFor(slot, date) {
@@ -302,29 +370,48 @@
   // ---------- rendering ----------
   function renderSlots() {
     const date = $('#date').value || todayISO();
-    const done = loggedTimes(date);
+    const ranges = workRanges(date);
+    const L = dayLunch(date);
+    const chips = slots(date).map((x) => ({ key: x.key, label: x.label, start: x.s, done: isDone({ start: x.s, end: x.e }, ranges) }));
+    const lunchChip = { key: 'lunch', start: L != null ? L : 9998, done: L != null,
+      label: L != null ? 'Lunch ' + rangeLabel(fromMin(L), fromMin(L + LUNCH)) : 'Lunch break (40 min)' };
+    chips.push(lunchChip);
+    chips.sort((a, b) => a.start - b.start);
+    chips.push({ key: 'custom', label: 'Other time', start: 9999 });
     const box = $('#slots');
     box.textContent = '';
-    slots().concat([{ key: 'custom', label: 'Other time' }]).forEach((s) => {
+    chips.forEach((c) => {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'chip' + (s.key !== 'custom' && done.has(normTime(s.label)) ? ' done' : '');
-      b.textContent = s.lunch ? 'Lunch ' + s.label : s.label;
-      b.setAttribute('aria-pressed', String(s.key === slotKey));
-      b.addEventListener('click', () => { slotKey = s.key; slotTouched = true; setStatus(defaultStatusFor(currentSlot(), date)); renderForm(); });
+      b.className = 'chip' + (c.done ? ' done' : '');
+      b.textContent = c.label;
+      b.setAttribute('aria-pressed', String(c.key === slotKey));
+      b.addEventListener('click', () => {
+        slotKey = c.key; slotTouched = true;
+        if (c.key === 'lunch') lunchAt = defaultLunchAt(date);
+        setStatus(defaultStatusFor(currentSlot(), date));
+        renderForm();
+      });
       box.appendChild(b);
     });
   }
 
   function renderForm() {
     renderSlots();
+    const date = $('#date').value || todayISO();
     const slot = currentSlot();
     const lunch = !!slot.lunch;
     $('#customTimes').classList.toggle('hidden', slotKey !== 'custom');
     $('#workFields').classList.toggle('hidden', lunch);
-    $('#lunchHint').classList.toggle('hidden', !lunch);
+    $('#lunchBox').classList.toggle('hidden', !lunch);
+    $('#slotHint').classList.toggle('hidden', lunch || slotKey === 'custom' || dayLunch(date) != null);
+    if (lunch) {
+      $('#lunchAt').value = slot.start;
+      $('#lunchInfo').textContent = 'Lunch ' + slot.label + ' (40 minutes). Any work row that overlaps this time is shortened in the sheet automatically.';
+    }
     $('#saveBtn').textContent = lunch ? 'Save lunch break' : 'Save entry';
     $('#aiRow').classList.toggle('hidden', !settings.ai);
+    $('#updateCard').classList.toggle('hidden', !settings.url || !settings.version || settings.version >= 2);
     document.querySelectorAll('#status button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === status)));
     const dl = $('#projectList');
     dl.textContent = '';
@@ -420,7 +507,7 @@
   }
 
   function renderNext() {
-    const marks = [toMin('11:00'), toMin(settings.lunch || '12:20'), toMin('15:00'), toMin('17:30')];
+    const marks = slots(todayISO()).map((x) => x.e);
     const n = nowMin();
     const next = marks.find((m) => m >= n);
     const day = new Date().getDay();
@@ -462,7 +549,11 @@
       };
     }
 
-    if (slotKey !== 'custom' && loggedTimes(date).has(normTime(slot.label)) &&
+    if (slot.lunch) {
+      const L = toMin(slot.start);
+      if (L < DAY_START || L > DAY_END - LUNCH) return showMsg('#formMsg', 'Lunch must start between 9:00 AM and 4:50 PM.', 'err');
+      if (dayLunch(date) != null && !window.confirm('Lunch is already logged for this day. Add another lunch row?')) return;
+    } else if (slotKey !== 'custom' && isDone({ start: toMin(slot.start), end: toMin(slot.end) }, workRanges(date)) &&
         !window.confirm(slot.label + ' already has a row for this day. Add another row for the same time?')) return;
 
     entries.push(entry);
@@ -471,7 +562,7 @@
     $('#detail').value = ''; $('#task').value = ''; $('#comment').value = ''; $('#deadline').value = '';
     showMsg('#formMsg', navigator.onLine && settings.url ? 'Saved. Sending to the sheet…' : 'Saved on this device. It will go to the sheet when you are online.', 'ok');
     slotKey = pickSlot(date);
-    slotTouched = false;
+    slotTouched = false; lunchAt = null;
     setStatus(defaultStatusFor(currentSlot(), date));
     render();
     sync();
@@ -560,6 +651,11 @@
         if (r.project !== undefined && r.project !== '') e.project = r.project;
         if (r.status) e.status = r.status;
         delete e.error;
+        (r.trimmed || []).forEach((t) => {
+          entries.forEach((x) => { if (x.row === t.row && x.date === e.date) x.time = t.time; });
+          sheetRows.forEach((x) => { if (x.row === t.row) x.time = t.time; });
+        });
+        store.set('bb_sheet_rows', sheetRows);
       } else { e.state = 'error'; e.error = r.error; }
     } else if (op.op === 'update') {
       const e = op.targetId ? entries.find((x) => x.id === op.targetId) : sheetRows.find((x) => x.row === op.row);
@@ -577,7 +673,7 @@
       const pendingRows = new Set(sheetRows.filter((r) => r.pending).map((r) => r.row));
       sheetRows = res.rows.map((r) => pendingRows.has(r.row) ? Object.assign(r, { status: 'Completed', pending: true }) : r);
       projects = res.projects || [];
-      settings.ai = !!res.ai;
+      settings.ai = !!res.ai; settings.version = res.version || 1;
       store.set('bb_sheet_rows', sheetRows); store.set('bb_projects', projects); store.set('bb_settings', settings);
       // The sheet may show slots already filled: move to the next open slot unless you picked one yourself.
       if (!slotTouched) { const d = $('#date').value || todayISO(); slotKey = pickSlot(d); setStatus(defaultStatusFor(currentSlot(), d)); }
@@ -590,24 +686,23 @@
 
   // ---------- settings ----------
   function openSettings() {
-    $('#sUrl').value = settings.url; $('#sPin').value = settings.pin; $('#sLunch').value = settings.lunch || '12:20';
+    $('#sUrl').value = settings.url; $('#sPin').value = settings.pin;
     showMsg('#setMsg', '');
     $('#settings').showModal();
   }
 
   async function saveSettings() {
-    const url = $('#sUrl').value.trim(), pin = $('#sPin').value.trim(), lunch = $('#sLunch').value || '12:20';
+    const url = $('#sUrl').value.trim(), pin = $('#sPin').value.trim();
     if (!/^https:\/\/script\.google(usercontent)?\.com\/.+/.test(url)) return showMsg('#setMsg', 'Paste the Web app URL from Apps Script (it starts with https://script.google.com/).', 'err');
     if (!pin) return showMsg('#setMsg', 'Enter your PIN.', 'err');
-    if (toMin(lunch) < toMin('11:30') || toMin(lunch) > toMin('14:00')) return showMsg('#setMsg', 'Lunch start should be between 11:30 AM and 2:00 PM.', 'err');
-    settings.url = url; settings.pin = pin; settings.lunch = lunch;
+    settings.url = url; settings.pin = pin;
     store.set('bb_settings', settings);
     if (!navigator.onLine) { showMsg('#setMsg', 'Saved. You are offline, so the connection will be tested later.', 'ok'); render(); return; }
     showMsg('#setMsg', 'Testing…', 'ok');
     try {
       const res = await post({ action: 'ping' });
       if (!res.ok) throw new Error(res.error === 'Wrong PIN' ? 'Wrong PIN. It must match PIN in Code.gs.' : res.error);
-      settings.ai = !!res.ai; settings.sheet = res.sheet || '';
+      settings.ai = !!res.ai; settings.sheet = res.sheet || ''; settings.version = res.version || 1;
       store.set('bb_settings', settings);
       showMsg('#setMsg', 'Connected to "' + settings.sheet + '".' + (res.ai ? ' AI wording is on.' : ''), 'ok');
       lastError = '';
@@ -622,8 +717,11 @@
   slotKey = pickSlot(todayISO());
   setStatus(defaultStatusFor(currentSlot(), todayISO()));
 
-  $('#date').addEventListener('change', () => { const d = $('#date').value || todayISO(); slotTouched = false; slotKey = pickSlot(d); setStatus(defaultStatusFor(currentSlot(), d)); render(); });
+  $('#date').addEventListener('change', () => { const d = $('#date').value || todayISO(); slotTouched = false; lunchAt = null; slotKey = pickSlot(d); setStatus(defaultStatusFor(currentSlot(), d)); render(); });
   $('#cStart').addEventListener('change', renderForm);
+  $('#lunchAt').addEventListener('change', () => { if ($('#lunchAt').value) lunchAt = $('#lunchAt').value; renderForm(); });
+  $('#lunchNow').addEventListener('click', () => { lunchAt = fromMin(clampLunch(round5(nowMin()))); renderForm(); });
+  $('#lunchBack').addEventListener('click', () => { lunchAt = fromMin(clampLunch(round5(nowMin() - LUNCH))); renderForm(); });
   $('#cEnd').addEventListener('change', renderForm);
   document.querySelectorAll('#status button').forEach((b) => b.addEventListener('click', () => { setStatus(b.dataset.v); renderForm(); }));
   $('#saveBtn').addEventListener('click', saveEntry);
